@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>La Asturias que vive fuera — Mapa interactivo</title>
+
+  <!-- Leaflet -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <!-- MarkerCluster (opcional pero recomendable) -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"
+  />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"
+  />
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+  <style>
+    :root{
+      --bg:#0b1220;
+      --card:#0f1a33;
+      --text:#e9eefc;
+      --muted:#b8c4e6;
+      --accent:#7dd3fc;
+      --accent2:#a78bfa;
+      --border: rgba(255,255,255,.12);
+    }
+    body{ margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"; background:var(--bg); color:var(--text); }
+    header{
+      padding:16px 18px 10px;
+      border-bottom:1px solid var(--border);
+      background: linear-gradient(180deg, rgba(125,211,252,.12), rgba(0,0,0,0));
+    }
+    h1{ margin:0; font-size:18px; letter-spacing:.2px; }
+    .sub{ margin:6px 0 0; color:var(--muted); font-size:13px; line-height:1.35; }
+    .wrap{
+      display:grid;
+      grid-template-columns: 360px 1fr;
+      gap:12px;
+      padding:12px;
+      height: calc(100vh - 72px);
+      box-sizing:border-box;
+    }
+    .panel{
+      background: var(--card);
+      border:1px solid var(--border);
+      border-radius:14px;
+      padding:12px;
+      overflow:auto;
+    }
+    #map{
+      border-radius:14px;
+      border:1px solid var(--border);
+      overflow:hidden;
+    }
+    .kpi{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:10px;
+      margin:10px 0 12px;
+    }
+    .pill{
+      background: rgba(255,255,255,.06);
+      border:1px solid var(--border);
+      border-radius:12px;
+      padding:10px;
+    }
+    .pill .label{ color:var(--muted); font-size:12px; }
+    .pill .value{ font-size:18px; font-weight:750; margin-top:2px; }
+    .controls{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+      margin:8px 0 12px;
+    }
+    input, select{
+      width:100%;
+      padding:10px 10px;
+      border-radius:12px;
+      border:1px solid var(--border);
+      background: rgba(255,255,255,.04);
+      color: var(--text);
+      outline:none;
+    }
+    input::placeholder{ color: rgba(233,238,252,.6); }
+    .small{ color:var(--muted); font-size:12px; line-height:1.45; }
+    .list{
+      margin:10px 0 0;
+      padding:0;
+      list-style:none;
+    }
+    .list li{
+      padding:10px 10px;
+      margin:8px 0;
+      border-radius:12px;
+      border:1px solid var(--border);
+      background: rgba(255,255,255,.04);
+      cursor:pointer;
+    }
+    .list li:hover{ border-color: rgba(125,211,252,.45); }
+    .country{ font-weight:700; }
+    .meta{ color:var(--muted); font-size:12px; margin-top:4px; }
+    .tag{
+      display:inline-block;
+      margin-top:8px;
+      padding:4px 8px;
+      border-radius:999px;
+      font-size:11px;
+      border:1px solid var(--border);
+      color: var(--text);
+      background: rgba(167,139,250,.10);
+    }
+    .legend{
+      margin-top:10px;
+      padding:10px;
+      border-radius:12px;
+      border:1px dashed var(--border);
+      color:var(--muted);
+      font-size:12px;
+    }
+    .note{
+      margin-top:10px;
+      padding:10px;
+      border-radius:12px;
+      border:1px solid var(--border);
+      background: rgba(125,211,252,.08);
+      color: var(--muted);
+      font-size:12px;
+    }
+    @media (max-width: 980px){
+      .wrap{ grid-template-columns: 1fr; height:auto; }
+      #map{ height: 70vh; }
+    }
+  </style>
+</head>
+<body>
+<header>
+  <h1>La Asturias que vive fuera — Mapa interactivo</h1>
+  <p class="sub">Países con mayor presencia de asturianos en el exterior (CERA, referencia 2025) + centros asturianos destacados cuando hay dato público.</p>
+</header>
+
+<div class="wrap">
+  <aside class="panel">
+    <div class="kpi">
+      <div class="pill">
+        <div class="label">Asturianos en el exterior (CERA)</div>
+        <div class="value" id="kpiTotal">—</div>
+      </div>
+      <div class="pill">
+        <div class="label">Países destacados</div>
+        <div class="value" id="kpiCountries">—</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <input id="search" type="text" placeholder="Buscar país (p. ej., México, Argentina…)" />
+      <select id="region">
+        <option value="all">Todas las regiones</option>
+        <option value="Americas">América</option>
+        <option value="Europe">Europa</option>
+        <option value="Other">Otros</option>
+      </select>
+      <select id="sort">
+        <option value="desc">Ordenar por asturianos (↓)</option>
+        <option value="asc">Ordenar por asturianos (↑)</option>
+        <option value="name">Ordenar por país (A–Z)</option>
+      </select>
+    </div>
+
+    <div class="small">
+      Haz clic en un país de la lista para centrar el mapa. En el mapa, pulsa el marcador para ver detalles.
+    </div>
+
+    <ul class="list" id="countryList"></ul>
+
+    <div class="legend">
+      <b>Cómo se interpreta:</b> el número “Asturianos inscritos” refleja una medida oficial comparable (inscritos vinculados a Asturias en el exterior). No equivale a “todos los asturianos reales” en cada país, pero sirve para comparar magnitudes.
+    </div>
+
+    <div class="note">
+      <b>Tip editorial:</b> usa este mapa como “especial” y enlaza desde cada popup a un reportaje o a una ficha del centro.
+    </div>
+  </aside>
+
+  <main id="map"></main>
+</div>
+
+<script>
+  // Datos (CERA vinculado a Asturias, referencia 2025) + notas de centros cuando hay dato público.
+  // Coordenadas aproximadas (capitales o ciudades representativas).
+  const DATA = [
+    {
+      country: "Argentina", region:"Americas",
+      lat:-34.6037, lon:-58.3816,
+      asturianos: 34264,
+      centros: [
+        { name:"Centro Asturiano de Buenos Aires", socios:"4.000+ (referencia publicada)", ciudad:"Buenos Aires" }
+      ],
+      nota: "Principal destino histórico de la emigración asturiana."
+    },
+    {
+      country: "México", region:"Americas",
+      lat:19.4326, lon:-99.1332,
+      asturianos: 25488,
+      centros: [
+        { name:"Centro Asturiano de México", socios:"30.000+ (referencia publicada)", ciudad:"Ciudad de México" }
+      ],
+      nota: "Gran potencia de asturianía organizada."
+    },
+    {
+      country: "Cuba", region:"Americas",
+      lat:23.1136, lon:-82.3666,
+      asturianos: 16913,
+      centros: [
+        { name:"Centro Asturiano de La Habana", socios:"Histórico: >50.000 afiliados (años 20)", ciudad:"La Habana" }
+      ],
+      nota: "Cuna de grandes sociedades de emigrantes."
+    },
+    {
+      country: "Estados Unidos", region:"Americas",
+      lat:38.9072, lon:-77.0369,
+      asturianos: 9608,
+      centros: [],
+      nota: "Crecimiento sostenido, especialmente en grandes áreas urbanas."
+    },
+    {
+      country: "Bélgica", region:"Europe",
+      lat:50.8503, lon:4.3517,
+      asturianos: 7474,
+      centros: [],
+      nota: "Nodo europeo: emigración industrial y nueva emigración joven."
+    },
+    {
+      country: "Chile", region:"Americas",
+      lat:-33.4489, lon:-70.6693,
+      asturianos: 4736,
+      centros: [],
+      nota: "Presencia estable vinculada a oleadas históricas."
+    },
+    {
+      country: "Francia", region:"Europe",
+      lat:48.8566, lon:2.3522,
+      asturianos: 4673,
+      centros: [],
+      nota: "Destino clásico de movilidad laboral."
+    },
+    {
+      country: "Venezuela", region:"Americas",
+      lat:10.4806, lon:-66.9036,
+      asturianos: 3929,
+      centros: [],
+      nota: "Destino histórico; comunidad asturiana muy arraigada."
+    },
+    {
+      country: "Alemania", region:"Europe",
+      lat:52.5200, lon:13.4050,
+      asturianos: 3808,
+      centros: [],
+      nota: "Destino clave de la emigración contemporánea."
+    },
+    {
+      country: "Uruguay", region:"Americas",
+      lat:-34.9011, lon:-56.1645,
+      asturianos: 3622,
+      centros: [],
+      nota: "Comunidad histórica en el Río de la Plata."
+    },
+    {
+      country: "Suiza", region:"Europe",
+      lat:46.9480, lon:7.4474,
+      asturianos: 3409,
+      centros: [],
+      nota: "Destino laboral clásico (años 60–70) y también actual."
+    },
+    {
+      country: "Reino Unido", region:"Europe",
+      lat:51.5074, lon:-0.1278,
+      asturianos: 3140,
+      centros: [],
+      nota: "Concentración en grandes ciudades; perfil joven."
+    },
+    {
+      country: "República Dominicana", region:"Americas",
+      lat:18.4861, lon:-69.9312,
+      asturianos: 2587,
+      centros: [],
+      nota: "Comunidad en crecimiento."
+    },
+    {
+      country: "Brasil", region:"Americas",
+      lat:-15.7939, lon:-47.8828,
+      asturianos: 1966,
+      centros: [],
+      nota: "Presencia repartida; raíces históricas y movilidad actual."
+    },
+    {
+      country: "Guatemala", region:"Americas",
+      lat:14.6349, lon:-90.5069,
+      asturianos: 1637,
+      centros: [],
+      nota: "Comunidad menor pero significativa."
+    },
+    {
+      country: "China", region:"Other",
+      lat:39.9042, lon:116.4074,
+      asturianos: 0, // si quieres incluirlo con dato exacto, cámbialo aquí
+      centros: [],
+      nota: "Añade aquí cifras si decides ampliar el mapa con Asia."
+    }
+  ].filter(d => !(d.country==="China" && d.asturianos===0)); // por defecto lo ocultamos si no hay cifra
+
+  // ---------- Mapa ----------
+  const map = L.map('map', { zoomControl: true }).setView([20, 0], 2);
+
+  // Tile layer (OSM)
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 6,
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  const cluster = L.markerClusterGroup();
+  const markersByCountry = new Map();
+
+  function formatNumber(n){
+    return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  }
+
+  function bubbleSize(n){
+    // escala suave para el radio
+    // 1.000 -> 10; 35.000 -> ~28
+    const min = 10, max = 28;
+    const capped = Math.min(35000, Math.max(1000, n));
+    const t = (capped - 1000) / (35000 - 1000);
+    return Math.round(min + (max - min) * Math.sqrt(t));
+  }
+
+  function popupHtml(d){
+    const centros = (d.centros && d.centros.length)
+      ? `<div style="margin-top:10px;">
+           <div style="font-weight:700; margin-bottom:6px;">Centros destacados</div>
+           <ul style="margin:0; padding-left:18px; color:#b8c4e6;">
+             ${d.centros.map(c => `<li><b style="color:#e9eefc;">${c.name}</b>${c.ciudad ? ` — ${c.ciudad}` : ""}${c.socios ? `<br/><span style="color:#b8c4e6;">Socios: ${c.socios}</span>` : ""}</li>`).join("")}
+           </ul>
+         </div>`
+      : `<div style="margin-top:10px; color:#b8c4e6;">No hay dato público estable de socios/centros en esta versión. (Se puede ampliar.)</div>`;
+
+    return `
+      <div style="min-width:260px">
+        <div style="font-size:16px; font-weight:800; margin-bottom:4px;">${d.country}</div>
+        <div style="color:#b8c4e6; margin-bottom:8px;">
+          <span style="display:inline-block; padding:3px 8px; border:1px solid rgba(255,255,255,.18); border-radius:999px; margin-right:6px;">${d.region}</span>
+          <span style="display:inline-block; padding:3px 8px; border:1px solid rgba(255,255,255,.18); border-radius:999px;">CERA</span>
+        </div>
+        <div style="font-size:13px;">
+          <b>Asturianos inscritos:</b> ${formatNumber(d.asturianos)}
+        </div>
+        <div style="color:#b8c4e6; font-size:12px; margin-top:6px; line-height:1.35;">
+          ${d.nota || ""}
+        </div>
+        ${centros}
+        <div style="margin-top:10px; color:#b8c4e6; font-size:11px;">
+          Consejo: enlaza aquí a tu reportaje del país/centro.
+        </div>
+      </div>
+    `;
+  }
+
+  // Crear marcadores
+  DATA.forEach(d => {
+    const radius = bubbleSize(d.asturianos);
+    const circle = L.circleMarker([d.lat, d.lon], {
+      radius,
+      weight: 1,
+      opacity: 0.9,
+      fillOpacity: 0.35
+    });
+    circle.bindPopup(popupHtml(d), { maxWidth: 340 });
+    cluster.addLayer(circle);
+    markersByCountry.set(d.country.toLowerCase(), circle);
+  });
+  map.addLayer(cluster);
+
+  // ---------- Panel ----------
+  const total = DATA.reduce((acc, d) => acc + d.asturianos, 0);
+  document.getElementById('kpiTotal').textContent = formatNumber(total);
+  document.getElementById('kpiCountries').textContent = DATA.length.toString();
+
+  const listEl = document.getElementById('countryList');
+  const searchEl = document.getElementById('search');
+  const regionEl = document.getElementById('region');
+  const sortEl = document.getElementById('sort');
+
+  function getFiltered(){
+    const q = searchEl.value.trim().toLowerCase();
+    const region = regionEl.value;
+    let rows = DATA.slice();
+
+    if (region !== "all"){
+      rows = rows.filter(d => d.region === region);
+    }
+    if (q){
+      rows = rows.filter(d => d.country.toLowerCase().includes(q));
+    }
+
+    const sort = sortEl.value;
+    if (sort === "desc") rows.sort((a,b) => b.asturianos - a.asturianos);
+    else if (sort === "asc") rows.sort((a,b) => a.asturianos - b.asturianos);
+    else rows.sort((a,b) => a.country.localeCompare(b.country, "es"));
+
+    return rows;
+  }
+
+  function renderList(){
+    const rows = getFiltered();
+    listEl.innerHTML = "";
+    rows.forEach(d => {
+      const li = document.createElement("li");
+      li.innerHTML = `
+        <div class="country">${d.country}</div>
+        <div class="meta">Asturianos inscritos: <b>${formatNumber(d.asturianos)}</b> · Región: ${d.region}</div>
+        ${d.centros && d.centros.length ? `<span class="tag">Centro destacado</span>` : ``}
+      `;
+      li.addEventListener("click", () => {
+        map.setView([d.lat, d.lon], 4, { animate: true });
+        const m = markersByCountry.get(d.country.toLowerCase());
+        if (m) { m.openPopup(); }
+      });
+      listEl.appendChild(li);
+    });
+  }
+
+  ["input","change"].forEach(evt => {
+    searchEl.addEventListener(evt, renderList);
+  });
+  regionEl.addEventListener("change", renderList);
+  sortEl.addEventListener("change", renderList);
+
+  renderList();
+</script>
+</body>
+</html>
